@@ -8,6 +8,10 @@
   `user_id` as a direct argument to `search()` and `get_all()`, so with
   zer0lint 0.4.0 every mem0 2.x run reported 0/5 `INCONCLUSIVE` and left its
   synthetic facts in the store. mem0 1.x still works.
+- `generate` no longer crashes with `Storage folder ... is already accessed by
+  another instance of Qdrant client` when mem0 uses on-disk qdrant, its default
+  store. It now closes the baseline store before opening the one for the re-test.
+  This also affected mem0 1.x.
 - Cleanup now reports a failure when it cannot read the store. Before, it
   printed `Cleanup: 0/0 test memories deleted`, which looked like success. The
   receipt's `failed` count includes this case.
@@ -16,9 +20,15 @@
 - The README says that a mem0 config using chroma needs `pip install chromadb`,
   and that Python 3.9 needs `mem0ai<2` for the qdrant store.
 
-If you ran 0.4.0 or earlier against mem0 2.x, test facts may remain in the
-collections named `<your_collection>_check`, `_baseline`, and `_improved`, under
-user IDs that start with `zer0lint_`. Delete those collections to remove them.
+If you ran 0.4.0 or earlier against mem0 2.x, test facts may remain in your
+store, under user IDs that start with `zer0lint_`:
+
+- If your mem0 config has a `vector_store.config` section, they are in the
+  collections named `<your_collection>_check`, `_baseline`, and `_improved`.
+  Delete those collections.
+- If it does not, they are in the collection mem0 normally uses (`mem0` by
+  default), next to your own memories. Keep the collection and delete only the
+  memories with those user IDs.
 
 ## 0.4.0
 

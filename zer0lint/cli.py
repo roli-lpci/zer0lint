@@ -55,10 +55,10 @@ def _print_cleanup(label: str, receipt: dict) -> None:
         console.print(f"{label}: isolated by user_id {receipt['user_id']!r} (no delete performed)")
     elif mode == "delete":
         deleted, attempted, failed = receipt["deleted"], receipt["attempted"], receipt["failed"]
-        if failed and not attempted:
+        if deleted + failed > attempted:  # a failure that is not a failed delete
             console.print(
-                f"[red]{label}: FAILED, could not read the store.[/red] Test facts may still be "
-                f"there under user_id {receipt['user_id']!r}."
+                f"[red]{label}: FAILED, could not read the store.[/red] {deleted} test memories "
+                f"deleted; more may still be there under user_id {receipt['user_id']!r}."
             )
         else:
             failed_note = f" ({failed} failed)" if failed else ""

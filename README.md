@@ -237,7 +237,7 @@ zer0lint writes to your real backend to run its check. Here's exactly what happe
 
 **What gets written**
 
-- **mem0 mode:** synthetic test facts are added under a suffixed collection name (`<your_collection>_check`, `_baseline`, `_improved`) and a fresh per-run `user_id`, not your production namespace.
+- **mem0 mode:** synthetic test facts are added under a suffixed collection name (`<your_collection>_check`, `_baseline`, `_improved`) and a fresh per-run `user_id`, not your production namespace. If your config has no `vector_store.config` section, there is no suffix: the facts go into the collection mem0 normally uses (`mem0` by default), separated from your memories only by that `user_id`.
 - **HTTP mode:** synthetic test facts are added under a per-run random `user_id` (e.g. `zer0lint_a1b2c3d4`) via your configured add endpoint. There is no collection suffixing — isolation depends entirely on your backend actually scoping by `user_id`.
 - **Config writes:** `zer0lint generate` only writes to `--config` when the re-tested prompt scores higher than baseline, and always creates a timestamped backup first (`config.backup.<ISO timestamp>`).
 
@@ -251,7 +251,7 @@ After each phase, zer0lint attempts to delete the test facts it just wrote and r
 
 - `attempted` — test memories found for that isolated `user_id`
 - `deleted` — how many were actually removed
-- `failed` / `errors` — anything that didn't clean up, with the reason. If zer0lint cannot read the store to find its test facts, `failed` is at least 1 and the command prints `Cleanup: FAILED`
+- `failed` / `errors` — anything that didn't clean up, with the reason. If zer0lint cannot read the store to find its test facts, at the start or partway through, `failed` is at least 1 and the command prints `FAILED, could not read the store`
 
 `zer0lint check -v` and `zer0lint generate` print this receipt for every phase; `run_check()`/`run_generate()` also return it under `result["cleanup"]`, so you can assert on it in your own scripts instead of trusting a log line.
 
@@ -260,7 +260,7 @@ After each phase, zer0lint attempts to delete the test facts it just wrote and r
 **Recovery**
 
 - Config changes: restore from the printed `backup_path` (`cp <backup_path> <original_config_path>`).
-- Leftover mem0 test data (`failed` > 0 in a receipt, or an interrupted run): delete the collection named in the receipt's context (`<collection>_check` / `_baseline` / `_improved`), or call `memory.delete_all(user_id=<receipt user_id>)` directly against your mem0 instance.
+- Leftover mem0 test data (`failed` > 0 in a receipt, or an interrupted run): delete the suffixed collection (`<collection>_check` / `_baseline` / `_improved`). If your config has no `vector_store.config` section, do not delete the collection, because it holds your own memories; delete only the memories whose `user_id` starts with `zer0lint_`, for example with `memory.delete_all(user_id=<receipt user_id>)` on your mem0 instance.
 - Leftover HTTP-mode test data: search your backend for the `user_id` zer0lint printed and remove those entries through your backend's own tooling.
 
 zer0lint never contacts a real memory store outside of the one you explicitly point it at with `--config`, `--add-url`, or `--search-url`.

@@ -91,6 +91,19 @@ def _make_memory(base_config: dict, custom_prompt: Optional[str] = None, collect
     return Memory.from_config(config)
 
 
+def _release_store(memory: object) -> None:
+    """Close a mem0 Memory's store clients so the same store can be opened again.
+
+    On-disk qdrant allows one client per folder. Memory.close() closes only the
+    history database, and with telemetry on mem0 keeps a second store open.
+    """
+    for name in ("vector_store", "_telemetry_vector_store"):
+        client = getattr(getattr(memory, name, None), "client", None)
+        close = getattr(client, "close", None)
+        if callable(close):
+            close()
+
+
 def _make_backend(
     base_config: Optional[dict] = None,
     add_url: Optional[str] = None,
@@ -263,6 +276,7 @@ def run_generate(
     )
 
     result["cleanup"]["baseline"] = cleanup_test_memories(mem_baseline, user_id=uid_baseline)
+    _release_store(mem_baseline)
 
     initial_score = res_baseline["score"]
     initial_pct = initial_score / total * 100
