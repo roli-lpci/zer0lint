@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## [0.4.1] - 2026-12-27
+
+- `check` and `generate` work with mem0 2.x. mem0 2.0 stopped accepting
+  `user_id` as a direct argument to `search()` and `get_all()`, so with
+  zer0lint 0.4.0 every mem0 2.x run reported 0/5 `INCONCLUSIVE` and left its
+  synthetic facts in the store. mem0 1.x still works.
+- Cleanup now reports a failure when it cannot read the store. Before, it
+  printed `Cleanup: 0/0 test memories deleted`, which looked like success. The
+  receipt's `failed` count includes this case.
+- Cleanup lists the store again until nothing new comes back, so it is not
+  limited to the first page of results (20 memories by default in mem0 2.x).
+- The README says that a mem0 config using chroma needs `pip install chromadb`,
+  and that Python 3.9 needs `mem0ai<2` for the qdrant store.
+
+If you ran 0.4.0 or earlier against mem0 2.x, test facts may remain in the
+collections named `<your_collection>_check`, `_baseline`, and `_improved`, under
+user IDs that start with `zer0lint_`. Delete those collections to remove them.
+
 ## 0.4.0
 
 - HTTP `generate` now rejects add/search endpoints before writing any test

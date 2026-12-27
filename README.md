@@ -26,6 +26,8 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 ```bash
 # For mem0 config mode (includes the mem0 dependency)
 pip install "zer0lint[mem0]"
+# Only if your mem0 config uses the chroma vector store
+pip install chromadb
 ```
 
 ```bash
@@ -67,6 +69,8 @@ Score  : 0/5 — CRITICAL
 ```bash
 # For mem0 config mode (includes the mem0 dependency)
 pip install "zer0lint[mem0]"
+# Only if your mem0 config uses the chroma vector store
+pip install chromadb
 
 # Step 1: diagnose
 zer0lint check --config ~/.mem0/config.json
@@ -103,7 +107,7 @@ The exact request and response contract is below. Other products may need an ada
 Injects 5 synthetic technical facts into your selected backend, then measures round-trip recall. Uses your existing backend and credentials. A low score can reflect extraction, indexing, or search. Request errors produce `INCONCLUSIVE` and a nonzero exit code.
 
 ```
-zer0lint v0.4.0 — fact-survival check
+zer0lint v0.4.1 — fact-survival check
 Config : ~/.mem0/config.json
 Model  : mistral:7b
 Prompt : default (mem0 built-in)
@@ -247,7 +251,7 @@ After each phase, zer0lint attempts to delete the test facts it just wrote and r
 
 - `attempted` — test memories found for that isolated `user_id`
 - `deleted` — how many were actually removed
-- `failed` / `errors` — anything that didn't clean up, with the reason
+- `failed` / `errors` — anything that didn't clean up, with the reason. If zer0lint cannot read the store to find its test facts, `failed` is at least 1 and the command prints `Cleanup: FAILED`
 
 `zer0lint check -v` and `zer0lint generate` print this receipt for every phase; `run_check()`/`run_generate()` also return it under `result["cleanup"]`, so you can assert on it in your own scripts instead of trusting a log line.
 
@@ -271,6 +275,8 @@ pip install zer0lint
 
 # mem0 config mode
 pip install "zer0lint[mem0]"
+# Only if your mem0 config uses the chroma vector store
+pip install chromadb
 
 # From source
 git clone https://github.com/hermes-labs-ai/zer0lint
@@ -278,7 +284,7 @@ cd zer0lint
 pip install -e .
 ```
 
-**Requirements:** Python 3.9+. For mem0 config mode: `pip install zer0lint[mem0]`. For HTTP mode: no extra dependencies.
+**Requirements:** Python 3.9+. For mem0 config mode: `pip install "zer0lint[mem0]"`, plus the client library for your vector store if mem0 does not install it (mem0 installs qdrant's, not chroma's). On Python 3.9, also pin `"mem0ai<2"`: the only mem0 2.x release that installs there fails to import its qdrant store. For HTTP mode: no extra dependencies.
 
 ---
 
@@ -288,7 +294,7 @@ The HTTP adapter works with services that implement its JSON add/search request 
 
 | System | Mode | Notes |
 |---|---|---|
-| mem0 v1.x | `--config` flag | Config mode; covered by tests |
+| mem0 1.x and 2.x | `--config` flag | Config mode; covered by tests |
 | HTTP memory API | `--add-url` + `--search-url` | Works if endpoints follow the add/search contract below |
 
 The HTTP contract the adapter expects is documented in `zer0lint/http_adapter.py`.

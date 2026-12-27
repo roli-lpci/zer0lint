@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import random
 from dataclasses import dataclass
 
@@ -202,6 +203,25 @@ def _get_results_list(response: object) -> list:
     return []
 
 
+def _takes_filters(method: object) -> bool:
+    """True for mem0 2.x search()/get_all(), which reject a top-level user_id."""
+    return "top_k" in inspect.signature(method).parameters
+
+
+def _search(memory: object, query: str, user_id: str, limit: int) -> object:
+    """Search one user's memories on mem0 1.x, mem0 2.x, or the HTTP adapter."""
+    if _takes_filters(memory.search):
+        return memory.search(query=query, filters={"user_id": user_id}, top_k=limit)
+    return memory.search(query=query, user_id=user_id, limit=limit)
+
+
+def _get_all(memory: object, user_id: str) -> object:
+    """List one user's memories (one page, at mem0's default size) on mem0 1.x or 2.x."""
+    if _takes_filters(memory.get_all):
+        return memory.get_all(filters={"user_id": user_id})
+    return memory.get_all(user_id=user_id)
+
+
 def validate_extraction_prompt(
     memory: object,
     test_facts: list[SyntheticFact],
@@ -212,7 +232,7 @@ def validate_extraction_prompt(
     """
     Test extraction quality against synthetic facts.
 
-    Compatible with mem0 v1.x (returns {"results": [...]}).
+    Compatible with mem0 1.x and 2.x (both return {"results": [...]}).
 
     Args:
         memory: mem0.Memory instance
@@ -260,11 +280,7 @@ def validate_extraction_prompt(
         # Search for it back
         found = False
         try:
-            response = memory.search(
-                query=" ".join(fact.keywords),
-                user_id=user_id,
-                limit=10,
-            )
+            response = _search(memory, " ".join(fact.keywords), user_id=user_id, limit=10)
             search_results = _get_results_list(response)
             for result in search_results:
                 memory_text = _extract_memory_text(result)
@@ -287,9 +303,9 @@ def validate_extraction_prompt(
 
 
 def count_stored_memories(memory: object, user_id: str = "zer0lint_test_user") -> int:
-    """Return count of stored memories for a user_id (mem0 v1.x safe)."""
+    """Return count of stored memories for a user_id (-1 if unreadable)."""
     try:
-        response = memory.get_all(user_id=user_id)
+        response = _get_all(memory, user_id)
         return len(_get_results_list(response))
     except Exception:
         return -1
@@ -311,9 +327,12 @@ def cleanup_test_memories(memory: object, user_id: str = "zer0lint_test_user") -
             "user_id": str,
             "attempted": int,   # memories found for user_id
             "deleted": int,     # successfully deleted
-            "failed": int,      # delete() raised
+            "failed": int,      # delete() raised, plus 1 if the store could not be read
             "errors": [str],    # truncated error messages, one per failure
         }
+
+    If the store cannot be read, nobody knows how many facts remain, so that
+    counts as a failure rather than as an empty store.
     """
     receipt = {
         "mode": "delete",
@@ -324,24 +343,30 @@ def cleanup_test_memories(memory: object, user_id: str = "zer0lint_test_user") -
         "errors": [],
     }
 
-    try:
-        response = memory.get_all(user_id=user_id)
-        memories = _get_results_list(response)
-    except Exception as e:
-        receipt["errors"].append(f"get_all({user_id}): {str(e)[:120]}")
-        return receipt
-
-    for m in memories:
-        mem_id = m.get("id") if isinstance(m, dict) else None
-        if not mem_id:
-            continue
-        receipt["attempted"] += 1
+    # get_all() returns one page (20 by default on mem0 2.x), so list again until
+    # nothing new comes back.
+    seen = set()
+    while True:
         try:
-            memory.delete(memory_id=mem_id)
-            receipt["deleted"] += 1
+            memories = _get_results_list(_get_all(memory, user_id))
         except Exception as e:
             receipt["failed"] += 1
-            receipt["errors"].append(f"delete({mem_id}): {str(e)[:120]}")
+            receipt["errors"].append(f"get_all({user_id}): {str(e)[:120]}")
+            return receipt
+
+        ids = [m.get("id") for m in memories if isinstance(m, dict)]
+        new_ids = [i for i in ids if i and i not in seen]
+        if not new_ids:
+            break
+        seen.update(new_ids)
+        for mem_id in new_ids:
+            receipt["attempted"] += 1
+            try:
+                memory.delete(memory_id=mem_id)
+                receipt["deleted"] += 1
+            except Exception as e:
+                receipt["failed"] += 1
+                receipt["errors"].append(f"delete({mem_id}): {str(e)[:120]}")
 
     return receipt
 

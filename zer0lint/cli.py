@@ -48,6 +48,25 @@ def _load_config(config_path: Optional[str]) -> tuple[dict, Optional[Path]]:
         raise typer.Exit(1)
 
 
+def _print_cleanup(label: str, receipt: dict) -> None:
+    """Print one cleanup receipt, saying so if the store could not be read."""
+    mode = receipt.get("mode")
+    if mode == "isolated_no_delete":
+        console.print(f"{label}: isolated by user_id {receipt['user_id']!r} (no delete performed)")
+    elif mode == "delete":
+        deleted, attempted, failed = receipt["deleted"], receipt["attempted"], receipt["failed"]
+        if failed and not attempted:
+            console.print(
+                f"[red]{label}: FAILED, could not read the store.[/red] Test facts may still be "
+                f"there under user_id {receipt['user_id']!r}."
+            )
+        else:
+            failed_note = f" ({failed} failed)" if failed else ""
+            console.print(f"{label}: {deleted}/{attempted} test memories deleted{failed_note}")
+        for error in receipt.get("errors", []):
+            console.print(f"  {error}", markup=False)
+
+
 @app.command()
 def check(
     config_path: Optional[str] = typer.Option(None, "--config", help="Path to mem0 config.json"),
@@ -111,14 +130,7 @@ def check(
             icon = "✅" if d["found"] else ("⚠ " if d.get("stored") else "❌")
             console.print(f"  {icon} {d['label']}")
 
-    cleanup = result.get("cleanup", {})
-    if cleanup.get("mode") == "delete":
-        console.print(
-            f"Cleanup: {cleanup['deleted']}/{cleanup['attempted']} test memories deleted"
-            + (f" ({cleanup['failed']} failed)" if cleanup["failed"] else "")
-        )
-    elif cleanup.get("mode") == "isolated_no_delete":
-        console.print(f"Cleanup: isolated by user_id {cleanup['user_id']!r} (no delete performed)")
+    _print_cleanup("Cleanup", result.get("cleanup", {}))
 
     if result["status"] == "INCONCLUSIVE":
         for failure in result["failures"]:
@@ -200,14 +212,7 @@ def generate(
     )
 
     for phase, receipt in result.get("cleanup", {}).items():
-        if receipt.get("mode") == "delete":
-            deleted, attempted = receipt["deleted"], receipt["attempted"]
-            failed_note = f" ({receipt['failed']} failed)" if receipt["failed"] else ""
-            console.print(
-                f"  Cleanup ({phase}): {deleted}/{attempted} test memories deleted{failed_note}"
-            )
-        elif receipt.get("mode") == "isolated_no_delete":
-            console.print(f"  Cleanup ({phase}): isolated by user_id (no delete performed)")
+        _print_cleanup(f"  Cleanup ({phase})", receipt)
 
     if not result["success"]:
         if result.get("verdict") == "measurement_error":

@@ -31,7 +31,7 @@ technical-fact prompt and update the config when the comparison improves.
 ## Quickstart
 
 ```bash
-pip install "zer0lint[mem0]"
+pip install "zer0lint[mem0]"  # plus: pip install chromadb, if the config uses chroma
 zer0lint check --config ~/.mem0/config.json
 ```
 

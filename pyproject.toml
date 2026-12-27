@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "zer0lint"
-version = "0.4.0"
+version = "0.4.1"
 description = "Fact-survival checks for memory backends and extraction-prompt comparison for mem0."
 readme = "README.md"
 license = {text = "Apache-2.0"}

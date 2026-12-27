@@ -7,7 +7,7 @@ abstract: >-
   config, it compares a technical-fact extraction prompt and can apply it after
   a successful re-test.
 type: software
-version: 0.4.0
+version: 0.4.1
 authors:
   - family-names: "Bosch Rodriguez"
     given-names: "Rolando"
