@@ -26,6 +26,8 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 ```bash
 # For mem0 config mode (includes the mem0 dependency)
 pip install "zer0lint[mem0]"
+# Only if your mem0 config uses the chroma vector store
+pip install chromadb
 ```
 
 ```bash
@@ -67,6 +69,8 @@ Score  : 0/5 — CRITICAL
 ```bash
 # For mem0 config mode (includes the mem0 dependency)
 pip install "zer0lint[mem0]"
+# Only if your mem0 config uses the chroma vector store
+pip install chromadb
 
 # Step 1: diagnose
 zer0lint check --config ~/.mem0/config.json
@@ -103,7 +107,7 @@ The exact request and response contract is below. Other products may need an ada
 Injects 5 synthetic technical facts into your selected backend, then measures round-trip recall. Uses your existing backend and credentials. A low score can reflect extraction, indexing, or search. Request errors produce `INCONCLUSIVE` and a nonzero exit code.
 
 ```
-zer0lint v0.4.0 — fact-survival check
+zer0lint v0.4.1 — fact-survival check
 Config : ~/.mem0/config.json
 Model  : mistral:7b
 Prompt : default (mem0 built-in)
@@ -233,7 +237,7 @@ zer0lint writes to your real backend to run its check. Here's exactly what happe
 
 **What gets written**
 
-- **mem0 mode:** synthetic test facts are added under a suffixed collection name (`<your_collection>_check`, `_baseline`, `_improved`) and a fresh per-run `user_id`, not your production namespace.
+- **mem0 mode:** synthetic test facts are added under a suffixed collection name (`<your_collection>_check`, `_baseline`, `_improved`) and a fresh per-run `user_id`, not your production namespace. If your config has no `vector_store.config` section, there is no suffix: the facts go into the collection mem0 normally uses (`mem0` by default), separated from your memories only by that `user_id`. zer0lint stops before it writes anything if that `user_id` already holds memories or if it cannot read the store. The ID is random for each run. If another program writes under exactly that ID during the run, zer0lint cannot tell it apart and deletes that too.
 - **HTTP mode:** synthetic test facts are added under a per-run random `user_id` (e.g. `zer0lint_a1b2c3d4`) via your configured add endpoint. There is no collection suffixing — isolation depends entirely on your backend actually scoping by `user_id`.
 - **Config writes:** `zer0lint generate` only writes to `--config` when the re-tested prompt scores higher than baseline, and always creates a timestamped backup first (`config.backup.<ISO timestamp>`).
 
@@ -247,7 +251,7 @@ After each phase, zer0lint attempts to delete the test facts it just wrote and r
 
 - `attempted` — test memories found for that isolated `user_id`
 - `deleted` — how many were actually removed
-- `failed` / `errors` — anything that didn't clean up, with the reason
+- `failed` / `errors` — anything that didn't clean up, with the reason. If zer0lint cannot read the store during cleanup, at the start or partway through, `failed` is at least 1 and the command prints `FAILED, could not read the store`
 
 `zer0lint check -v` and `zer0lint generate` print this receipt for every phase; `run_check()`/`run_generate()` also return it under `result["cleanup"]`, so you can assert on it in your own scripts instead of trusting a log line.
 
@@ -256,7 +260,7 @@ After each phase, zer0lint attempts to delete the test facts it just wrote and r
 **Recovery**
 
 - Config changes: restore from the printed `backup_path` (`cp <backup_path> <original_config_path>`).
-- Leftover mem0 test data: identify the test memories in your backend and delete them individually with `memory.delete(memory_id=<id>)`. Do not use `memory.delete_all(user_id=...)` on mem0 1.0.0 to 1.0.5 because it empties the whole collection, including other users’ memories.
+- Leftover mem0 test data: identify the test memories in your backend and delete them individually with `memory.delete(memory_id=<id>)`. Do not use `memory.delete_all(user_id=...)` on mem0 1.0.0 to 1.0.5 because it empties the whole collection, including other users’ memories. When cleanup fails, the command prints the test `user_id` and the ID of each memory it tried to delete and could not. More may remain: mem0 lists at most 100 (1.x) or 20 (2.x) memories per call, and none can be named if the store cannot be read. After an interrupted run, look for `user_id`s that start with `zer0lint_`.
 - Leftover HTTP-mode test data: search your backend for the `user_id` zer0lint printed and remove those entries through your backend's own tooling.
 
 zer0lint never contacts a real memory store outside of the one you explicitly point it at with `--config`, `--add-url`, or `--search-url`.
@@ -271,6 +275,8 @@ pip install zer0lint
 
 # mem0 config mode
 pip install "zer0lint[mem0]"
+# Only if your mem0 config uses the chroma vector store
+pip install chromadb
 
 # From source
 git clone https://github.com/hermes-labs-ai/zer0lint
@@ -278,7 +284,7 @@ cd zer0lint
 pip install -e .
 ```
 
-**Requirements:** Python 3.9+. For mem0 config mode: `pip install zer0lint[mem0]`. For HTTP mode: no extra dependencies.
+**Requirements:** Python 3.9+. For mem0 config mode: `pip install "zer0lint[mem0]"`, plus the client library for your vector store if mem0 does not install it (mem0 installs qdrant's, not chroma's). The extra needs mem0 1.0.8 or later: older versions delete a local qdrant folder, with all memories in it, when it is opened without `"on_disk": true`. If such a version is still installed, zer0lint stops before it opens that store. On Python 3.9, also pin `"mem0ai<2"`: the only mem0 2.x release that installs there fails to import its qdrant store. For HTTP mode: no extra dependencies.
 
 ---
 
@@ -288,7 +294,7 @@ The HTTP adapter works with services that implement its JSON add/search request 
 
 | System | Mode | Notes |
 |---|---|---|
-| mem0 v1.x | `--config` flag | Config mode; covered by tests |
+| mem0 1.x and 2.x | `--config` flag | Config mode; covered by tests |
 | HTTP memory API | `--add-url` + `--search-url` | Works if endpoints follow the add/search contract below |
 
 The HTTP contract the adapter expects is documented in `zer0lint/http_adapter.py`.

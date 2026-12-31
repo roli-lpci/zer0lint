@@ -12,6 +12,7 @@ from rich.console import Console
 from zer0lint import __version__
 from zer0lint.fixer import configured_extraction_prompt, detect_extraction_model
 from zer0lint.orchestrator import run_check, run_generate
+from zer0lint.tester import StoreNotReadyError
 
 console = Console()
 err_console = Console(stderr=True)
@@ -46,6 +47,27 @@ def _load_config(config_path: Optional[str]) -> tuple[dict, Optional[Path]]:
     except Exception as e:
         err_console.print(f"[red]Error reading config:[/red] {e}")
         raise typer.Exit(1)
+
+
+def _print_cleanup(label: str, receipt: dict) -> None:
+    """Print one cleanup receipt, saying so if the store could not be read."""
+    mode = receipt.get("mode")
+    if mode == "isolated_no_delete":
+        console.print(f"{label}: isolated by user_id {receipt['user_id']!r} (no delete performed)")
+    elif mode == "delete":
+        deleted, attempted, failed = receipt["deleted"], receipt["attempted"], receipt["failed"]
+        if deleted + failed > attempted:  # a failure that is not a failed delete
+            console.print(
+                f"[red]{label}: FAILED, could not read the store.[/red] {deleted} test memories "
+                f"deleted; more may still be there under user_id {receipt['user_id']!r}."
+            )
+        else:
+            failed_note = f" ({failed} failed)" if failed else ""
+            console.print(f"{label}: {deleted}/{attempted} test memories deleted{failed_note}")
+            if failed:
+                console.print(f"  still there under user_id {receipt.get('user_id')!r}:")
+        for error in receipt.get("errors", []):
+            console.print(f"  {error}", markup=False)
 
 
 @app.command()
@@ -97,7 +119,11 @@ def check(
         console.print(f"Config : {resolved}")
         console.print(f"Model  : {model}")
         console.print(f"Prompt : {'custom' if has_custom else 'default (mem0 built-in)'}\n")
-        result = run_check(config_dict, verbose=verbose, n_facts=n)
+        try:
+            result = run_check(config_dict, verbose=verbose, n_facts=n)
+        except StoreNotReadyError as e:
+            err_console.print(str(e), style="red", markup=False)
+            raise typer.Exit(1)
 
     color = {"HEALTHY": "green", "ACCEPTABLE": "cyan", "DEGRADED": "yellow", "CRITICAL": "red", "INCONCLUSIVE": "red"}.get(
         result["status"], "white"
@@ -111,14 +137,7 @@ def check(
             icon = "✅" if d["found"] else ("⚠ " if d.get("stored") else "❌")
             console.print(f"  {icon} {d['label']}")
 
-    cleanup = result.get("cleanup", {})
-    if cleanup.get("mode") == "delete":
-        console.print(
-            f"Cleanup: {cleanup['deleted']}/{cleanup['attempted']} test memories deleted"
-            + (f" ({cleanup['failed']} failed)" if cleanup["failed"] else "")
-        )
-    elif cleanup.get("mode") == "isolated_no_delete":
-        console.print(f"Cleanup: isolated by user_id {cleanup['user_id']!r} (no delete performed)")
+    _print_cleanup("Cleanup", result.get("cleanup", {}))
 
     if result["status"] == "INCONCLUSIVE":
         for failure in result["failures"]:
@@ -191,23 +210,20 @@ def generate(
     if not apply:
         console.print("[yellow]Mode   : dry-run (will not write to config)[/yellow]")
     console.print()
-    result = run_generate(
-        base_config=config_dict,
-        config_path=resolved if apply else None,
-        verbose=verbose,
-        n_facts=n,
-        wait_seconds=http_wait,
-    )
+    try:
+        result = run_generate(
+            base_config=config_dict,
+            config_path=resolved if apply else None,
+            verbose=verbose,
+            n_facts=n,
+            wait_seconds=http_wait,
+        )
+    except StoreNotReadyError as e:
+        err_console.print(str(e), style="red", markup=False)
+        raise typer.Exit(1)
 
     for phase, receipt in result.get("cleanup", {}).items():
-        if receipt.get("mode") == "delete":
-            deleted, attempted = receipt["deleted"], receipt["attempted"]
-            failed_note = f" ({receipt['failed']} failed)" if receipt["failed"] else ""
-            console.print(
-                f"  Cleanup ({phase}): {deleted}/{attempted} test memories deleted{failed_note}"
-            )
-        elif receipt.get("mode") == "isolated_no_delete":
-            console.print(f"  Cleanup ({phase}): isolated by user_id (no delete performed)")
+        _print_cleanup(f"  Cleanup ({phase})", receipt)
 
     if not result["success"]:
         if result.get("verdict") == "measurement_error":
