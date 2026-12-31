@@ -256,7 +256,7 @@ After each phase, zer0lint attempts to delete the test facts it just wrote and r
 **Recovery**
 
 - Config changes: restore from the printed `backup_path` (`cp <backup_path> <original_config_path>`).
-- Leftover mem0 test data (`failed` > 0 in a receipt, or an interrupted run): delete the collection named in the receipt's context (`<collection>_check` / `_baseline` / `_improved`), or delete only the memories stored under the receipt's `user_id`, one by one with `memory.delete(memory_id=<id>)`. Do not use `memory.delete_all(user_id=...)` on mem0 1.0.0 to 1.0.5: there it empties the whole collection, including your own memories.
+- Leftover mem0 test data: identify the test memories in your backend and delete them individually with `memory.delete(memory_id=<id>)`. Do not use `memory.delete_all(user_id=...)` on mem0 1.0.0 to 1.0.5 because it empties the whole collection, including other users’ memories.
 - Leftover HTTP-mode test data: search your backend for the `user_id` zer0lint printed and remove those entries through your backend's own tooling.
 
 zer0lint never contacts a real memory store outside of the one you explicitly point it at with `--config`, `--add-url`, or `--search-url`.
