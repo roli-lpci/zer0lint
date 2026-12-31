@@ -1,6 +1,6 @@
 {
   "upload_type": "software",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "title": "zer0lint: fact-survival checks and mem0 extraction-prompt comparison",
   "description": "zer0lint injects synthetic facts into a compatible mem0 or HTTP memory backend and checks whether they survive an add/search round trip. For a local mem0 config, it compares a technical-fact extraction prompt and can apply it after a successful re-test.",
   "creators": [

@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
+import sys
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Optional
 from uuid import uuid4
@@ -15,9 +18,11 @@ from zer0lint.fixer import (
     resolve_extraction_prompt_field,
 )
 from zer0lint.tester import (
+    StoreNotReadyError,
     cleanup_test_memories,
     generate_test_facts_for_categories,
     isolation_only_receipt,
+    require_unused_user_id,
     validate_extraction_prompt,
 )
 
@@ -59,6 +64,29 @@ Output: {"facts": []}
 Return facts as JSON with key "facts" and a list of strings. Extract generously — it's better to capture too much than too little. Every concrete fact matters."""
 
 
+def _refuse_if_mem0_wipes_store(config: dict) -> None:
+    """mem0 before 1.0.8 deletes a local qdrant folder on open unless on_disk is true."""
+    store = config.get("vector_store") or {}
+    options = store.get("config") or {}
+    if store.get("provider", "qdrant") != "qdrant" or options.get("on_disk") is True:
+        return
+    if options.get("client") or options.get("url") or options.get("api_key"):
+        return
+    port = str(options.get("port")).strip()
+    if options.get("host") and port.isdecimal() and int(port) > 0:
+        return
+    try:
+        installed = tuple(int(n) for n in re.findall(r"\d+", version("mem0ai"))[:3])
+    except PackageNotFoundError:
+        return
+    if installed < (1, 0, 8):
+        raise StoreNotReadyError(
+            "Stopped before opening the store: mem0 before 1.0.8 deletes a local qdrant folder, "
+            'with all memories in it, when it is opened without "on_disk": true. '
+            "Upgrade first: pip install -U mem0ai"
+        )
+
+
 def _make_memory(base_config: dict, custom_prompt: Optional[str] = None, collection_suffix: str = "test"):
     """Create a mem0 Memory instance with optional config-level prompt injection."""
     if not base_config:
@@ -88,7 +116,21 @@ def _make_memory(base_config: dict, custom_prompt: Optional[str] = None, collect
         if custom_prompt:
             config[resolve_extraction_prompt_field()] = custom_prompt
 
+    _refuse_if_mem0_wipes_store(config)
     return Memory.from_config(config)
+
+
+def _release_store(memory: object) -> None:
+    """Close a mem0 Memory's store clients so the same store can be opened again.
+
+    On-disk qdrant allows one client per folder. Memory.close() closes only the
+    history database, and with telemetry on mem0 keeps a second store open.
+    """
+    for name in ("vector_store", "_telemetry_vector_store"):
+        client = getattr(getattr(memory, name, None), "client", None)
+        close = getattr(client, "close", None)
+        if callable(close):
+            close()
 
 
 def _make_backend(
@@ -115,6 +157,22 @@ def _make_backend(
             user_id=http_user_id,
         )
     return _make_memory(base_config, custom_prompt=custom_prompt, collection_suffix=collection_suffix)
+
+
+def _measure(memory: object, facts: list, user_id: str, wait_seconds: float) -> tuple[dict, dict]:
+    """Run one mem0 phase under an unused user_id and delete its test facts, even if interrupted."""
+    require_unused_user_id(memory, user_id)
+    try:
+        results = validate_extraction_prompt(
+            memory, facts, "", user_id=user_id, wait_seconds=wait_seconds
+        )
+    except BaseException:  # Ctrl-C: nobody gets the receipt, so name leftovers here
+        cleanup = cleanup_test_memories(memory, user_id=user_id)
+        if cleanup["failed"]:
+            print(f"\nInterrupted, and cleanup failed. Test facts remain under user_id {user_id!r}:",
+                  *cleanup["errors"], sep="\n  ", file=sys.stderr)
+        raise
+    return results, cleanup_test_memories(memory, user_id=user_id)
 
 
 def run_check(
@@ -150,21 +208,19 @@ def run_check(
         http_user_id=http_user_id,
         collection_suffix="check",
     )
-    uid = getattr(memory, "default_user_id", f"zer0lint_{uuid4().hex[:8]}_check")
-    if not is_http:
-        # Clear any leftover test data from a prior interrupted run before writing new facts.
-        cleanup_test_memories(memory, user_id=uid)
-
+    uid = getattr(memory, "default_user_id", f"zer0lint_{uuid4().hex}_check")
     facts = generate_test_facts_for_categories(["technical", "research"], count=n_facts)
-    results = validate_extraction_prompt(memory, facts, "", user_id=uid, wait_seconds=wait_seconds)
 
     if is_http:
+        results = validate_extraction_prompt(
+            memory, facts, "", user_id=uid, wait_seconds=wait_seconds
+        )
         cleanup = isolation_only_receipt(
             uid, "HTTP backends are not guaranteed to expose delete; isolation relies on a "
             "per-run user_id instead of removing stored facts."
         )
     else:
-        cleanup = cleanup_test_memories(memory, user_id=uid)
+        results, cleanup = _measure(memory, facts, uid, wait_seconds)
 
     score = results["score"]
     total = results["total"]
@@ -255,14 +311,12 @@ def run_generate(
         print("\n[1/3] Baseline — testing current config as-is...")
 
     mem_baseline = _make_memory(base_config, collection_suffix="baseline")
-    run_id = uuid4().hex[:8]
+    run_id = uuid4().hex
     uid_baseline = f"zer0lint_{run_id}_baseline"
-    cleanup_test_memories(mem_baseline, user_id=uid_baseline)
-    res_baseline = validate_extraction_prompt(
-        mem_baseline, facts, "", user_id=uid_baseline, wait_seconds=wait_seconds
+    res_baseline, result["cleanup"]["baseline"] = _measure(
+        mem_baseline, facts, uid_baseline, wait_seconds
     )
-
-    result["cleanup"]["baseline"] = cleanup_test_memories(mem_baseline, user_id=uid_baseline)
+    _release_store(mem_baseline)
 
     initial_score = res_baseline["score"]
     initial_pct = initial_score / total * 100
@@ -296,12 +350,9 @@ def run_generate(
         base_config, custom_prompt=TECHNICAL_EXTRACTION_PROMPT, collection_suffix="improved"
     )
     uid_improved = f"zer0lint_{run_id}_improved"
-    cleanup_test_memories(mem_improved, user_id=uid_improved)
-    res_improved = validate_extraction_prompt(
-        mem_improved, facts, "", user_id=uid_improved, wait_seconds=wait_seconds
+    res_improved, result["cleanup"]["improved"] = _measure(
+        mem_improved, facts, uid_improved, wait_seconds
     )
-
-    result["cleanup"]["improved"] = cleanup_test_memories(mem_improved, user_id=uid_improved)
 
     improved_score = res_improved["score"]
     improved_pct = improved_score / total * 100

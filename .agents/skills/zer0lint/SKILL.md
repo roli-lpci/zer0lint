@@ -2,7 +2,7 @@
 name: zer0lint
 description: Use when an agent's memory backend reports successful ingestion but specific facts are missing on search. zer0lint checks add/search fact survival for compatible mem0 or HTTP backends; with a local mem0 config it can compare and apply a replacement extraction prompt. HTTP mode cannot isolate extraction or test a prompt change.
 license: Apache-2.0
-compatibility: Requires Python 3.9+; installs via pip. mem0 config mode needs `pip install "zer0lint[mem0]"`; HTTP mode needs no extra dependencies but requires an existing add/search memory endpoint.
+compatibility: Requires Python 3.9+; installs via pip. mem0 config mode needs the `mem0` extra (see Quickstart); HTTP mode needs no extra dependencies but requires an existing add/search memory endpoint.
 ---
 
 # zer0lint
@@ -31,7 +31,9 @@ technical-fact prompt and update the config when the comparison improves.
 ## Quickstart
 
 ```bash
-pip install "zer0lint[mem0]"
+# 0.4.1 is not on PyPI yet; PyPI's 0.4.0 needs "mem0ai>=1.0.8,<2"
+pip install "zer0lint[mem0] @ git+https://github.com/roli-lpci/zer0lint@777c9a3449d8872007a455d66900cea3d2cc9ffe"
+pip install chromadb ollama  # only what the mem0 config uses
 zer0lint check --config ~/.mem0/config.json
 ```
 

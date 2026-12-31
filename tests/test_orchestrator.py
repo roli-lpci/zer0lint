@@ -1,5 +1,6 @@
 """Tests for backend isolation in the zer0lint orchestration flows."""
 
+import re
 import sys
 from types import SimpleNamespace
 
@@ -28,6 +29,7 @@ def test_make_memory_uses_current_mem0_custom_instructions(monkeypatch):
             return cls()
 
     monkeypatch.setitem(sys.modules, "mem0", SimpleNamespace(Memory=FakeMemory))
+    monkeypatch.setattr(orchestrator, "version", lambda name: "1.0.8")
     monkeypatch.setattr(
         orchestrator,
         "resolve_extraction_prompt_field",
@@ -54,6 +56,7 @@ def test_make_memory_preserves_configured_prompt_for_baseline(monkeypatch):
             return cls()
 
     monkeypatch.setitem(sys.modules, "mem0", SimpleNamespace(Memory=FakeMemory))
+    monkeypatch.setattr(orchestrator, "version", lambda name: "1.0.8")
 
     orchestrator._make_memory({"custom_instructions": "configured baseline"})
 
@@ -87,8 +90,12 @@ def test_run_check_uses_http_adapters_isolated_user_id(monkeypatch):
     assert seen_user_ids == [backend.default_user_id]
 
 
+def _empty_store():
+    return SimpleNamespace(get_all=lambda user_id: {"results": []})
+
+
 def test_mem0_checks_use_distinct_user_ids(monkeypatch):
-    monkeypatch.setattr(orchestrator, "_make_backend", lambda **kwargs: SimpleNamespace())
+    monkeypatch.setattr(orchestrator, "_make_backend", lambda **kwargs: _empty_store())
     monkeypatch.setattr(
         orchestrator, "generate_test_facts_for_categories", lambda categories, count: [object()]
     )
@@ -105,11 +112,11 @@ def test_mem0_checks_use_distinct_user_ids(monkeypatch):
     orchestrator.run_check(base_config={"llm": {}}, n_facts=1, wait_seconds=0)
 
     assert len(set(seen)) == 2
-    assert all(uid.startswith("zer0lint_") and uid.endswith("_check") for uid in seen)
+    assert all(re.fullmatch(r"zer0lint_[0-9a-f]{32}_check", uid) for uid in seen)
 
 
 def test_mem0_generate_phases_share_run_id_but_have_distinct_user_ids(monkeypatch):
-    monkeypatch.setattr(orchestrator, "_make_memory", lambda *args, **kwargs: SimpleNamespace())
+    monkeypatch.setattr(orchestrator, "_make_memory", lambda *args, **kwargs: _empty_store())
     monkeypatch.setattr(
         orchestrator, "generate_test_facts_for_categories", lambda categories, count: [object()]
     )
@@ -156,7 +163,7 @@ def test_run_check_reports_measurement_error_as_inconclusive(monkeypatch):
 
 
 def test_run_generate_does_not_apply_after_measurement_error(monkeypatch):
-    monkeypatch.setattr(orchestrator, "_make_memory", lambda *args, **kwargs: SimpleNamespace())
+    monkeypatch.setattr(orchestrator, "_make_memory", lambda *args, **kwargs: _empty_store())
     monkeypatch.setattr(
         orchestrator, "generate_test_facts_for_categories", lambda categories, count: [object()]
     )
@@ -176,7 +183,7 @@ def test_run_generate_does_not_apply_after_measurement_error(monkeypatch):
 
 
 def test_run_generate_does_not_apply_after_failed_baseline_even_if_retest_is_clean(monkeypatch):
-    monkeypatch.setattr(orchestrator, "_make_memory", lambda *args, **kwargs: SimpleNamespace())
+    monkeypatch.setattr(orchestrator, "_make_memory", lambda *args, **kwargs: _empty_store())
     monkeypatch.setattr(
         orchestrator, "generate_test_facts_for_categories", lambda categories, count: [object()]
     )
