@@ -24,15 +24,19 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 - "I need to know whether facts survive before I tune extraction or retrieval."
 
 ```bash
-# For mem0 config mode (includes the mem0 dependency)
-pip install "zer0lint[mem0]"
-# Only if your mem0 config uses the chroma vector store
-pip install chromadb
+# For mem0 config mode, on mem0 1.x or 2.x (includes the mem0 dependency, needs git)
+pip install "zer0lint[mem0] @ git+https://github.com/roli-lpci/zer0lint@777c9a3449d8872007a455d66900cea3d2cc9ffe"
+# For the example config below: chroma as the store, Ollama for both models
+pip install chromadb ollama
 ```
+
+This installs zer0lint 0.4.1 from GitHub because 0.4.1 is not on PyPI yet. PyPI has 0.4.0, which fails on mem0 2.x and needs mem0 1.x: `pip install "zer0lint[mem0]" "mem0ai>=1.0.8,<2"`.
 
 ```bash
 zer0lint check --config ~/.mem0/config.json
 ```
+
+No mem0 config yet? Start from the [example config](#config-format).
 
 ```text
 Score  : 0/5 (0%) — CRITICAL
@@ -66,12 +70,9 @@ Score  : 0/5 — CRITICAL
 
 ## Quick Start
 
-```bash
-# For mem0 config mode (includes the mem0 dependency)
-pip install "zer0lint[mem0]"
-# Only if your mem0 config uses the chroma vector store
-pip install chromadb
+Install zer0lint as shown above, then:
 
+```bash
 # Step 1: diagnose
 zer0lint check --config ~/.mem0/config.json
 
@@ -180,7 +181,14 @@ When both test phases complete without add/search errors and the new prompt impr
 
 ## Config Format
 
-zer0lint reads a standard mem0 config JSON. Example:
+zer0lint reads a standard mem0 config JSON. This example runs on local models only. It needs `pip install chromadb ollama`, a running [Ollama](https://ollama.com), and both models:
+
+```bash
+ollama pull mistral:7b
+ollama pull nomic-embed-text
+```
+
+Save it as `~/.mem0/config.json`, and change `path` to a full path on your machine. mem0 does not expand `~` there; it would create a folder named `~` in the current directory.
 
 ```json
 {
@@ -191,15 +199,24 @@ zer0lint reads a standard mem0 config JSON. Example:
       "ollama_base_url": "http://localhost:11434"
     }
   },
+  "embedder": {
+    "provider": "ollama",
+    "config": {
+      "model": "nomic-embed-text",
+      "ollama_base_url": "http://localhost:11434"
+    }
+  },
   "vector_store": {
     "provider": "chroma",
     "config": {
       "collection_name": "my_agent_memory",
-      "path": "~/.mem0/chroma"
+      "path": "/home/you/.mem0/chroma"
     }
   }
 }
 ```
+
+If you leave out `embedder`, mem0 uses OpenAI embeddings and needs `OPENAI_API_KEY`.
 
 After `zer0lint generate`, it adds:
 
@@ -273,10 +290,8 @@ zer0lint never contacts a real memory store outside of the one you explicitly po
 # HTTP mode (no extra dependencies)
 pip install zer0lint
 
-# mem0 config mode
-pip install "zer0lint[mem0]"
-# Only if your mem0 config uses the chroma vector store
-pip install chromadb
+# mem0 config mode, until 0.4.1 is on PyPI
+pip install "zer0lint[mem0] @ git+https://github.com/roli-lpci/zer0lint@777c9a3449d8872007a455d66900cea3d2cc9ffe"
 
 # From source
 git clone https://github.com/hermes-labs-ai/zer0lint
@@ -284,7 +299,7 @@ cd zer0lint
 pip install -e .
 ```
 
-**Requirements:** Python 3.9+. For mem0 config mode: `pip install "zer0lint[mem0]"`, plus the client library for your vector store if mem0 does not install it (mem0 installs qdrant's, not chroma's). The extra needs mem0 1.0.8 or later: older versions delete a local qdrant folder, with all memories in it, when it is opened without `"on_disk": true`. If such a version is still installed, zer0lint stops before it opens that store. On Python 3.9, also pin `"mem0ai<2"`: the only mem0 2.x release that installs there fails to import its qdrant store. For HTTP mode: no extra dependencies.
+**Requirements:** Python 3.9+. For mem0 config mode: the `mem0` extra, plus the client libraries for your vector store and models if mem0 does not install them (mem0 installs those for qdrant and OpenAI, not for chroma or Ollama). The extra needs mem0 1.0.8 or later: older versions delete a local qdrant folder, with all memories in it, when it is opened without `"on_disk": true`. If such a version is still installed, zer0lint stops before it opens that store. On Python 3.9, also pin `"mem0ai<2"`: the only mem0 2.x release that installs there fails to import its qdrant store. For HTTP mode: no extra dependencies.
 
 ---
 
