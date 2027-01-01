@@ -17,6 +17,13 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 
 `zer0lint` injects known facts and reports which ones come back. In mem0 config mode, it can compare your configured extraction prompt with a technical-fact prompt before changing the config. HTTP add/search mode measures fact survival but cannot isolate extraction or test a changed prompt.
 
+**Used zer0lint 0.3.0 or 0.4.0?** Their READMEs suggested `memory.delete_all(user_id=...)` to remove leftover test facts. Do not run it. On mem0 0.1.118 and 1.0.0 to 1.0.5, it empties the whole collection, including other users' memories.
+
+- **To remove leftover test facts:** delete them one by one with `memory.delete(memory_id=...)`. See [Side Effects & Recovery](#side-effects--recovery).
+- **If you already ran it on one of those mem0 versions:** check that collection, and restore missing memories from your own backup. zer0lint cannot restore them.
+
+Use zer0lint when you recognize one of these:
+
 - "mem0 says add worked, but the agent still forgets the important part."
 - "Search returns something, but not the specific fact I stored."
 - "We switched models and memory quality got worse for no obvious reason."
@@ -25,6 +32,7 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 
 ```bash
 # For mem0 config mode, on mem0 1.x or 2.x (includes the mem0 dependency, needs git)
+# On Python 3.9, add "mem0ai<2" to the end of this command
 pip install "zer0lint[mem0] @ git+https://github.com/roli-lpci/zer0lint@777c9a3449d8872007a455d66900cea3d2cc9ffe"
 # For the example config below: chroma as the store, Ollama for both models
 pip install chromadb ollama
@@ -167,13 +175,16 @@ Example run shape (your numbers depend on your model and config):
 
 ## Where Extraction Actually Happens
 
-A common mistake is trying to fix this by passing a custom prompt at call time:
+Whether you can pass an extraction prompt at call time depends on your mem0 version:
 
 ```python
-memory.add("...", prompt="extract technical facts")  # does nothing
+memory.add("...", user_id="...", prompt="extract technical facts")
 ```
 
-**This has no effect in Mem0 when passed to `add()`.** Extraction instructions must live in the config. Current Mem0 uses `custom_instructions`; older supported Mem0 schemas used `custom_fact_extraction_prompt`. zer0lint detects the installed schema and writes the supported field. There is no error when an unsupported per-call prompt is ignored.
+- **mem0 1.x and 2.0.0** ignore this prompt when they extract facts, and give no error. The instructions must be in the config.
+- **mem0 2.0.1 and later** use it instead of the configured instructions, for that call only. A prompt that `zer0lint generate` writes to your config does not apply to calls that pass their own `prompt`.
+
+In the config, mem0 2.x uses `custom_instructions` and mem0 1.x uses `custom_fact_extraction_prompt`. zer0lint detects the installed schema and writes the supported field.
 
 When both test phases complete without add/search errors and the new prompt improves enough, zer0lint writes it to the Mem0 config and backs up the original.
 
@@ -270,6 +281,8 @@ After each phase, zer0lint attempts to delete the test facts it just wrote and r
 - `deleted` — how many were actually removed
 - `failed` / `errors` — anything that didn't clean up, with the reason. If zer0lint cannot read the store during cleanup, at the start or partway through, `failed` is at least 1 and the command prints `FAILED, could not read the store`
 
+A failed cleanup does not change the exit code: `check` still exits with 0 when the score is HEALTHY. Scripts should check `failed` too.
+
 `zer0lint check -v` and `zer0lint generate` print this receipt for every phase; `run_check()`/`run_generate()` also return it under `result["cleanup"]`, so you can assert on it in your own scripts instead of trusting a log line.
 
 **HTTP mode does not delete.** The generic HTTP adapter only implements the documented add/search contract — it has no way to know your backend's delete endpoint. Isolation there relies entirely on the per-run random `user_id`; the receipt reports `"mode": "isolated_no_delete"` so this is explicit rather than a silent gap. If your backend doesn't scope reads by `user_id`, test facts persist — check your backend's data for the printed `user_id` if you need to remove them manually.
@@ -277,7 +290,7 @@ After each phase, zer0lint attempts to delete the test facts it just wrote and r
 **Recovery**
 
 - Config changes: restore from the printed `backup_path` (`cp <backup_path> <original_config_path>`).
-- Leftover mem0 test data: identify the test memories in your backend and delete them individually with `memory.delete(memory_id=<id>)`. Do not use `memory.delete_all(user_id=...)` on mem0 1.0.0 to 1.0.5 because it empties the whole collection, including other users’ memories. When cleanup fails, the command prints the test `user_id` and the ID of each memory it tried to delete and could not. More may remain: mem0 lists at most 100 (1.x) or 20 (2.x) memories per call, and none can be named if the store cannot be read. After an interrupted run, look for `user_id`s that start with `zer0lint_`.
+- Leftover mem0 test data: identify the test memories in your backend and delete them individually with `memory.delete(memory_id=<id>)`. Do not use `memory.delete_all(user_id=...)`: on mem0 0.1.118 and 1.0.0 to 1.0.5 it empties the whole collection, including other users’ memories. When cleanup fails, the command prints the test `user_id` and the ID of each memory it tried to delete and could not. More may remain: mem0 lists at most 100 (1.x) or 20 (2.x) memories per call, and none can be named if the store cannot be read. After an interrupted run, look for `user_id`s that start with `zer0lint_`.
 - Leftover HTTP-mode test data: search your backend for the `user_id` zer0lint printed and remove those entries through your backend's own tooling.
 
 zer0lint never contacts a real memory store outside of the one you explicitly point it at with `--config`, `--add-url`, or `--search-url`.
@@ -290,7 +303,7 @@ zer0lint never contacts a real memory store outside of the one you explicitly po
 # HTTP mode (no extra dependencies)
 pip install zer0lint
 
-# mem0 config mode, until 0.4.1 is on PyPI
+# mem0 config mode, until 0.4.1 is on PyPI (on Python 3.9, add "mem0ai<2")
 pip install "zer0lint[mem0] @ git+https://github.com/roli-lpci/zer0lint@777c9a3449d8872007a455d66900cea3d2cc9ffe"
 
 # From source

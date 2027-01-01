@@ -32,6 +32,7 @@ technical-fact prompt and update the config when the comparison improves.
 
 ```bash
 # 0.4.1 is not on PyPI yet; PyPI's 0.4.0 needs "mem0ai>=1.0.8,<2"
+# On Python 3.9, add "mem0ai<2" to the end of this command
 pip install "zer0lint[mem0] @ git+https://github.com/roli-lpci/zer0lint@777c9a3449d8872007a455d66900cea3d2cc9ffe"
 pip install chromadb ollama  # only what the mem0 config uses
 zer0lint check --config ~/.mem0/config.json
@@ -64,9 +65,13 @@ zer0lint check --add-url http://localhost:19420/add --search-url http://localhos
 
 ## Common gotchas
 
-- Per-call prompts passed to `memory.add(..., prompt=...)` have no effect in
-  Mem0 — extraction instructions must live in config, which is exactly what
-  `zer0lint generate` writes.
+- mem0 1.x and 2.0.0 ignore `memory.add(..., prompt=...)` when they extract
+  facts, so instructions must be in the config, where `zer0lint generate` writes
+  them. From mem0 2.0.1 on, a per-call prompt replaces the configured one for
+  that call.
+- Delete leftover test facts one by one with `memory.delete(memory_id=...)`.
+  Never use `memory.delete_all(user_id=...)`: on mem0 0.1.118 and 1.0.0 to
+  1.0.5 it empties the whole collection, including other users' memories.
 - `zer0lint generate` always backs up the original config with an ISO
   timestamp before writing.
 - HTTP mode does not delete its test facts (no documented delete endpoint);

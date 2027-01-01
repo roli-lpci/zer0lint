@@ -340,7 +340,8 @@ def cleanup_test_memories(memory: object, user_id: str = "zer0lint_test_user") -
     Delete a user_id's memories one by one and report exactly what happened.
 
     Call require_unused_user_id() before writing, so that only test facts are here.
-    Never use mem0's delete_all(): in 1.0.0 to 1.0.5 it empties the whole collection.
+    Never use mem0's delete_all(): in 0.1.118 and 1.0.0 to 1.0.5 it empties the
+    whole collection.
 
     zer0lint writes synthetic test facts into the caller's own memory backend
     (isolated by user_id and/or a suffixed collection name). This is the one
