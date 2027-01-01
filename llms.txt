@@ -15,10 +15,16 @@ Primary commands:
 HTTP `generate` is unsupported because add/search endpoints cannot test a
 changed extraction prompt.
 
-Leftover test facts in mem0: delete them one by one with
-`memory.delete(memory_id=...)`. Never use `memory.delete_all(user_id=...)`: on
-mem0 0.1.118 and 1.0.0 to 1.0.5 it empties the whole collection, including other
-users' memories.
+Leftover test facts in mem0: never use `memory.delete_all(user_id=...)` or delete
+whole collections. Before opening or restoring a local qdrant store, copy its
+folder while no program is using it, then set `"on_disk": true` or upgrade mem0
+to 1.0.8 or later: older versions delete the whole folder when they open it
+without that setting. Only then delete test facts one by one with
+`memory.delete(memory_id=...)`.
+
+On mem0 0.1.118 and 1.0.0 to 1.0.5, `delete_all` empties the whole collection,
+including other users' memories. If it was run there, follow the steps above, then
+restore missing memories from a separate backup without overwriting newer ones.
 
 Outputs:
 - score

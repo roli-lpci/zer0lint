@@ -17,10 +17,12 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 
 `zer0lint` injects known facts and reports which ones come back. In mem0 config mode, it can compare your configured extraction prompt with a technical-fact prompt before changing the config. HTTP add/search mode measures fact survival but cannot isolate extraction or test a changed prompt.
 
-**Used zer0lint 0.3.0 or 0.4.0?** Their READMEs suggested `memory.delete_all(user_id=...)` to remove leftover test facts. Do not run it. On mem0 0.1.118 and 1.0.0 to 1.0.5, it empties the whole collection, including other users' memories.
+**Used zer0lint 0.3.0 or 0.4.0?** Do not run `memory.delete_all(user_id=...)` or delete whole `_check`, `_baseline` or `_improved` collections, as their READMEs suggested. Do not open a local qdrant store, mem0's default, before steps 1 and 2: mem0 before 1.0.8 deletes the whole folder when it opens it without `"on_disk": true`.
 
-- **To remove leftover test facts:** delete them one by one with `memory.delete(memory_id=...)`. See [Side Effects & Recovery](#side-effects--recovery).
-- **If you already ran it on one of those mem0 versions:** check that collection, and restore missing memories from your own backup. zer0lint cannot restore them.
+1. **Copy the store folder while no program is using it.** For local qdrant, it is the `path` in the `vector_store` part of your mem0 config, or `/tmp/qdrant` if you set none. For another store, make a backup its usual way.
+2. **Make a local qdrant store safe to open:** set `"on_disk": true` in its `vector_store.config`, or upgrade mem0 to 1.0.8 or later. Do this before you open a restored backup too.
+3. **Delete leftover test facts one by one** with `memory.delete(memory_id=...)`. See [Side Effects & Recovery](#side-effects--recovery).
+4. **If you already ran `delete_all` on mem0 0.1.118 or 1.0.0 to 1.0.5,** it emptied the whole collection, including other users' memories. Restore missing memories from a separate backup, older than that call, without overwriting newer ones. zer0lint cannot restore them.
 
 Use zer0lint when you recognize one of these:
 
@@ -182,7 +184,7 @@ memory.add("...", user_id="...", prompt="extract technical facts")
 ```
 
 - **mem0 1.x and 2.0.0** ignore this prompt when they extract facts, and give no error. The instructions must be in the config.
-- **mem0 2.0.1 and later** use it instead of the configured instructions, for that call only. A prompt that `zer0lint generate` writes to your config does not apply to calls that pass their own `prompt`.
+- **mem0 2.0.1 and later** use it instead of the configured instructions, for that call only (an empty prompt is ignored). A prompt that `zer0lint generate` writes to your config does not apply to calls that pass their own `prompt`.
 
 In the config, mem0 2.x uses `custom_instructions` and mem0 1.x uses `custom_fact_extraction_prompt`. zer0lint detects the installed schema and writes the supported field.
 
@@ -289,8 +291,15 @@ A failed cleanup does not change the exit code: `check` still exits with 0 when 
 
 **Recovery**
 
+Before you open the store to look for, delete or restore memories, do these steps in order. mem0 before 1.0.8 deletes the whole local qdrant folder when it opens it without `"on_disk": true`.
+
+1. **Copy the store folder while no program is using it.** For local qdrant, it is the `path` in the `vector_store` part of your mem0 config, or `/tmp/qdrant` if you set none. For another store, make a backup its usual way.
+2. **Make a local qdrant store safe to open:** set `"on_disk": true` in its `vector_store.config`, or upgrade mem0 to 1.0.8 or later. Do this before you open a restored backup too.
+
+Then:
+
 - Config changes: restore from the printed `backup_path` (`cp <backup_path> <original_config_path>`).
-- Leftover mem0 test data: identify the test memories in your backend and delete them individually with `memory.delete(memory_id=<id>)`. Do not use `memory.delete_all(user_id=...)`: on mem0 0.1.118 and 1.0.0 to 1.0.5 it empties the whole collection, including other users’ memories. When cleanup fails, the command prints the test `user_id` and the ID of each memory it tried to delete and could not. More may remain: mem0 lists at most 100 (1.x) or 20 (2.x) memories per call, and none can be named if the store cannot be read. After an interrupted run, look for `user_id`s that start with `zer0lint_`.
+- Leftover mem0 test data: identify the test memories in your backend and delete them individually with `memory.delete(memory_id=<id>)`. Do not delete whole collections, and do not use `memory.delete_all(user_id=...)`: on mem0 0.1.118 and 1.0.0 to 1.0.5 it empties the whole collection, including other users’ memories. If you already ran it there, restore missing memories from a separate backup, older than that call, without overwriting newer ones. When cleanup fails, the command prints the test `user_id` and the ID of each memory it tried to delete and could not. More may remain: mem0 lists at most 100 (1.x) or 20 (2.x) memories per call, and none can be named if the store cannot be read. After an interrupted run, look for `user_id`s that start with `zer0lint_`.
 - Leftover HTTP-mode test data: search your backend for the `user_id` zer0lint printed and remove those entries through your backend's own tooling.
 
 zer0lint never contacts a real memory store outside of the one you explicitly point it at with `--config`, `--add-url`, or `--search-url`.

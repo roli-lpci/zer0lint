@@ -69,9 +69,16 @@ zer0lint check --add-url http://localhost:19420/add --search-url http://localhos
   facts, so instructions must be in the config, where `zer0lint generate` writes
   them. From mem0 2.0.1 on, a per-call prompt replaces the configured one for
   that call.
-- Delete leftover test facts one by one with `memory.delete(memory_id=...)`.
-  Never use `memory.delete_all(user_id=...)`: on mem0 0.1.118 and 1.0.0 to
-  1.0.5 it empties the whole collection, including other users' memories.
+- Never use `memory.delete_all(user_id=...)` or delete whole collections to remove
+  test facts. Before opening or restoring a local qdrant store, copy its folder
+  while no program is using it, then set `"on_disk": true` or upgrade mem0 to
+  1.0.8 or later: older versions delete the whole folder when they open it
+  without that setting. Only then delete test facts one by one with
+  `memory.delete(memory_id=...)`.
+- On mem0 0.1.118 and 1.0.0 to 1.0.5, `delete_all` empties the whole collection,
+  including other users' memories. If it was run there, follow the steps above,
+  then restore missing memories from a separate backup without overwriting newer
+  ones.
 - `zer0lint generate` always backs up the original config with an ISO
   timestamp before writing.
 - HTTP mode does not delete its test facts (no documented delete endpoint);
