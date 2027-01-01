@@ -38,7 +38,8 @@ pytest -q
 
 - `check` gives a HEALTHY, ACCEPTABLE, DEGRADED, CRITICAL, or INCONCLUSIVE verdict
 - `generate` only writes a mem0 config when both phases are error-free and the re-test improves enough
-- backups are created before config writes in mem0 mode
+- backups are created before config writes in mem0 mode; see README "Recovery" before
+  copying one back, because mem0 before 1.0.8 can then delete a local qdrant store
 
 ## Common failure cases
 

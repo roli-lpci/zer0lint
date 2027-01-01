@@ -18,13 +18,18 @@ changed extraction prompt.
 Leftover test facts in mem0: never use `memory.delete_all(user_id=...)` or delete
 whole collections. Before opening or restoring a local qdrant store, copy its
 folder while no program is using it, then set `"on_disk": true` or upgrade mem0
-to 1.0.8 or later: older versions delete the whole folder when they open it
-without that setting. Only then delete test facts one by one with
-`memory.delete(memory_id=...)`.
+to 1.0.8 or later in every program that uses it: older versions delete the whole
+folder when they open it without that setting. Only then delete test facts one by
+one with `memory.delete(memory_id=...)`.
 
 On mem0 0.1.118 and 1.0.0 to 1.0.5, `delete_all` empties the whole collection,
 including other users' memories. If it was run there, follow the steps above, then
 restore missing memories from a separate backup without overwriting newer ones.
+
+To copy a config backup back, first stop every program that uses the store. If the
+backup points to another store, back that one up. Copying can remove
+`"on_disk": true`: for local qdrant, set it in the restored config before any
+program opens the store, or upgrade mem0 to 1.0.8 or later in all of them.
 
 Outputs:
 - score

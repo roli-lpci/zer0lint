@@ -19,8 +19,8 @@ Hermes Labs is an agentic infrastructure company building the reliability layer 
 
 **Used zer0lint 0.3.0 or 0.4.0?** Do not run `memory.delete_all(user_id=...)` or delete whole `_check`, `_baseline` or `_improved` collections, as their READMEs suggested. Do not open a local qdrant store, mem0's default, before steps 1 and 2: mem0 before 1.0.8 deletes the whole folder when it opens it without `"on_disk": true`.
 
-1. **Copy the store folder while no program is using it.** For local qdrant, it is the `path` in the `vector_store` part of your mem0 config, or `/tmp/qdrant` if you set none. For another store, make a backup its usual way.
-2. **Make a local qdrant store safe to open:** set `"on_disk": true` in its `vector_store.config`, or upgrade mem0 to 1.0.8 or later. Do this before you open a restored backup too.
+1. **Copy the store folder while no program is using it.** For local qdrant, it is the `path` in the `vector_store` part of your mem0 config, or `/tmp/qdrant` if you set none. For another store, make a backup its usual way. Do not start your program again until step 2 is done.
+2. **Make a local qdrant store safe to open:** set `"on_disk": true` in its `vector_store.config`, or upgrade mem0 to 1.0.8 or later, in every program that uses the store. Do this before you open a restored backup too.
 3. **Delete leftover test facts one by one** with `memory.delete(memory_id=...)`. See [Side Effects & Recovery](#side-effects--recovery).
 4. **If you already ran `delete_all` on mem0 0.1.118 or 1.0.0 to 1.0.5,** it emptied the whole collection, including other users' memories. Restore missing memories from a separate backup, older than that call, without overwriting newer ones. zer0lint cannot restore them.
 
@@ -269,7 +269,7 @@ zer0lint writes to your real backend to run its check. Here's exactly what happe
 
 - **mem0 mode:** synthetic test facts are added under a suffixed collection name (`<your_collection>_check`, `_baseline`, `_improved`) and a fresh per-run `user_id`, not your production namespace. If your config has no `vector_store.config` section, there is no suffix: the facts go into the collection mem0 normally uses (`mem0` by default), separated from your memories only by that `user_id`. zer0lint stops before it writes anything if that `user_id` already holds memories or if it cannot read the store. The ID is random for each run. If another program writes under exactly that ID during the run, zer0lint cannot tell it apart and deletes that too.
 - **HTTP mode:** synthetic test facts are added under a per-run random `user_id` (e.g. `zer0lint_a1b2c3d4`) via your configured add endpoint. There is no collection suffixing — isolation depends entirely on your backend actually scoping by `user_id`.
-- **Config writes:** `zer0lint generate` only writes to `--config` when the re-tested prompt scores higher than baseline, and always creates a timestamped backup first (`config.backup.<ISO timestamp>`).
+- **Config writes:** `zer0lint generate` only writes to `--config` when the re-tested prompt scores higher than baseline, and always creates a timestamped backup first (`config.backup.<ISO timestamp>`). With local qdrant, follow steps 1 and 2 under Recovery before you restart your agent, and read "Config changes" there before you copy the backup back.
 
 **Cleanup — and how you know it happened**
 
@@ -293,12 +293,12 @@ A failed cleanup does not change the exit code: `check` still exits with 0 when 
 
 Before you open the store to look for, delete or restore memories, do these steps in order. mem0 before 1.0.8 deletes the whole local qdrant folder when it opens it without `"on_disk": true`.
 
-1. **Copy the store folder while no program is using it.** For local qdrant, it is the `path` in the `vector_store` part of your mem0 config, or `/tmp/qdrant` if you set none. For another store, make a backup its usual way.
-2. **Make a local qdrant store safe to open:** set `"on_disk": true` in its `vector_store.config`, or upgrade mem0 to 1.0.8 or later. Do this before you open a restored backup too.
+1. **Copy the store folder while no program is using it.** For local qdrant, it is the `path` in the `vector_store` part of your mem0 config, or `/tmp/qdrant` if you set none. For another store, make a backup its usual way. Do not start your program again until step 2 is done.
+2. **Make a local qdrant store safe to open:** set `"on_disk": true` in its `vector_store.config`, or upgrade mem0 to 1.0.8 or later, in every program that uses the store. Do this before you open a restored backup too.
 
 Then:
 
-- Config changes: restore from the printed `backup_path` (`cp <backup_path> <original_config_path>`).
+- Config changes: stop every program that uses the store. If the backup config points to another store, back that store up first. Then copy the config back (`cp <backup_path> <original_config_path>`), which can remove `"on_disk": true`. For local qdrant, set it in the restored config before anything opens the store, or upgrade every program that uses the store to mem0 1.0.8 or later.
 - Leftover mem0 test data: identify the test memories in your backend and delete them individually with `memory.delete(memory_id=<id>)`. Do not delete whole collections, and do not use `memory.delete_all(user_id=...)`: on mem0 0.1.118 and 1.0.0 to 1.0.5 it empties the whole collection, including other users’ memories. If you already ran it there, restore missing memories from a separate backup, older than that call, without overwriting newer ones. When cleanup fails, the command prints the test `user_id` and the ID of each memory it tried to delete and could not. More may remain: mem0 lists at most 100 (1.x) or 20 (2.x) memories per call, and none can be named if the store cannot be read. After an interrupted run, look for `user_id`s that start with `zer0lint_`.
 - Leftover HTTP-mode test data: search your backend for the `user_id` zer0lint printed and remove those entries through your backend's own tooling.
 

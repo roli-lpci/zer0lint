@@ -8,9 +8,10 @@
 delete whole `_check`, `_baseline` or `_improved` collections, as their READMEs
 suggested. Before you open or restore a local qdrant store, copy its folder while
 no program is using it, then set `"on_disk": true` or upgrade mem0 to 1.0.8 or
-later: older versions delete the whole folder when they open it without that
-setting. After that, delete leftover test facts one by one with
-`memory.delete(memory_id=...)`.
+later in every program that uses it: older versions delete the whole folder when
+they open it without that setting. Copying a config backup back can remove the
+setting: stop those programs first, and set it again before they start. After
+that, delete leftover test facts one by one with `memory.delete(memory_id=...)`.
 
 On mem0 0.1.118 and 1.0.0 to 1.0.5, `delete_all` empties the whole collection,
 including other users' memories. If you ran it there, restore missing memories
@@ -37,7 +38,7 @@ from a separate backup without overwriting newer ones.
   by one, also when a phase fails or is interrupted with Ctrl-C.
 - The README no longer recommends `memory.delete_all(user_id=...)` or deleting
   whole collections for leftover test facts, and says how to open an old local
-  qdrant store safely.
+  qdrant store and how to copy a config backup back safely.
 - When cleanup fails, the command prints the test user ID and the ID of each
   memory it tried to delete and could not, also after Ctrl-C.
 - Cleanup lists the store again until nothing new comes back, so it is not
