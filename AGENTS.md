@@ -38,13 +38,15 @@ pytest -q
 
 - `check` gives a HEALTHY, ACCEPTABLE, DEGRADED, CRITICAL, or INCONCLUSIVE verdict
 - `generate` only writes a mem0 config when both phases are error-free and the re-test improves enough
-- backups are created before config writes in mem0 mode
+- backups are created before config writes in mem0 mode; see README "Recovery" before
+  copying one back, because mem0 before 1.0.8 can then delete a local qdrant store
 
 ## Common failure cases
 
 - users tune prompts or retrieval without checking fact survival
 - `--config` is mixed with `--add-url` or `--search-url`
-- a team expects `memory.add(..., prompt=...)` to override extraction behavior in mem0
+- a team expects `memory.add(..., prompt=...)` to override extraction in mem0 1.x
+  or 2.0.0, which ignore it; mem0 2.0.1 and later use it instead of the config
 
 Current Mem0 stores extraction guidance in `custom_instructions`. Older supported
 schemas used `custom_fact_extraction_prompt`; zer0lint detects the installed schema

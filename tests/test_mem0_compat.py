@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 from importlib.metadata import version
 from types import SimpleNamespace
@@ -215,6 +216,30 @@ def test_generate_reopens_on_disk_qdrant_of_installed_mem0(
     cleanup = result["cleanup"]["improved"]
     assert (cleanup["deleted"], cleanup["failed"]) == (5, 0)
     assert made[1].vector_store.list()[0] == []
+
+
+def test_per_call_prompt_overrides_config_only_from_mem0_2_0_1(real_mem0, monkeypatch):
+    """The README and SKILL.md say so."""
+    config, _ = real_mem0
+    from mem0 import Memory
+
+    memory = Memory.from_config({**config, orchestrator.resolve_extraction_prompt_field(): "FROM-CONFIG json"})
+    sent = []
+
+    def fake_llm(messages, **kwargs):
+        sent.append(str(messages))
+        return '{"facts": [], "memory": []}'
+
+    monkeypatch.setattr(memory.llm, "generate_response", fake_llm)
+    monkeypatch.setattr(memory.embedding_model, "embed", lambda *a, **k: [1.0] * 1536)
+    memory.add("Redis runs v7.2.4", user_id="u", prompt="FROM-CALL json")
+
+    installed = tuple(int(n) for n in re.findall(r"\d+", version("mem0ai"))[:3])
+    used, ignored = "FROM-CALL", "FROM-CONFIG"
+    if installed < (2, 0, 1):
+        used, ignored = ignored, used
+    assert used in sent[0]
+    assert ignored not in sent[0]
 
 
 def test_generate_closes_the_first_store_before_opening_the_second(monkeypatch):
